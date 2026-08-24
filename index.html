@@ -99,7 +99,7 @@ function calendar(){
    ${a.length>2?`<div class="mini muted">+${a.length-2} pessoas</div>`:""}
   </div>`;
  }
- return `<div class="top"><div><h1>Calendário da escala</h1><div class="muted">Escala fixa 2x2: 2 dias de folga e 2 dias de trabalho</div></div><button class="btn primary" data-go="schedule">+ Montar escala</button></div>
+ return `<div class="top"><div><h1>Calendário da escala</h1><div class="muted">Escala de Serviço Equipe Delta - RioGaleão</div></div><button class="btn primary" data-go="schedule">+ Montar escala</button></div>
  <div class="card"><div class="toolbar"><button class="btn light" data-month="-1">←</button><h2>${month.toLocaleDateString("pt-BR",{month:"long",year:"numeric"})}</h2><button class="btn light" data-month="1">→</button></div>
  <div class="grid" style="margin-top:14px">${["SEG","TER","QUA","QUI","SEX","SÁB","DOM"].map(x=>`<div class="dow">${x}</div>`).join("")}${cells}</div>
  <div class="legend"><span><i class="dot" style="background:#35b95a"></i> Trabalho</span><span><i class="dot" style="background:#ef4b4b"></i> Folga</span></div></div>
