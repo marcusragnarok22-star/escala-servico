@@ -1,0 +1,16 @@
+ESCALA DE TRABALHO — versão com planilha como banco
+
+1. Instale Python 3.10+.
+2. Abra o terminal nesta pasta.
+3. Execute:
+   pip install -r requirements.txt
+4. Execute:
+   python server.py
+5. Abra no navegador:
+   http://127.0.0.1:5000
+
+A aplicação lê e grava o arquivo banco_escala_trabalho.xlsx.
+Não abra a planilha no Excel enquanto a aplicação estiver gravando nela.
+
+A estrutura mantém as abas:
+Pessoas, Tarefas, Voos, Escala e Voos_Dia.

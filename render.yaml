@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: escala-de-trabalho
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn server:app
+    plan: starter
+    disk:
+      name: escala-dados
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: ESCALA_DB
+        value: /var/data/banco_escala_trabalho.xlsx

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escala de Trabalho</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f4f6f8;color:#17202a}
+.app{display:flex;min-height:100vh}.side{width:235px;background:#10243a;color:#fff;padding:24px 16px}.brand{font-size:20px;font-weight:800;margin:0 8px 28px}
+.nav button{display:block;width:100%;border:0;background:transparent;color:#cbd5df;text-align:left;padding:12px 14px;border-radius:9px;margin:5px 0;cursor:pointer;font-size:14px}.nav button.active,.nav button:hover{background:#1d72c9;color:#fff}
+.main{flex:1;padding:28px;max-width:1250px;margin:auto;width:100%}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}.top h1{margin:0;font-size:26px}.muted{color:#6d7780;font-size:14px}
+.btn{border:0;border-radius:8px;padding:10px 14px;cursor:pointer;font-weight:700}.primary{background:#1769e0;color:#fff}.light{background:#e8edf2;color:#26323d}
+.card{background:#fff;border:1px solid #e1e6ea;border-radius:14px;padding:20px;box-shadow:0 2px 8px #00000008;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}.dow{text-align:center;color:#7b858e;font-size:12px;font-weight:700;padding:7px}
+.day{min-height:105px;border:1px solid #e2e7eb;border-radius:9px;padding:9px;cursor:pointer}.day:hover{border-color:#1769e0}.day.work{background:#e8f7e9;border-color:#c9e9cc}.day.off{background:#fdeaea;border-color:#f3caca}.day.selected{outline:2px solid #1769e0}.daynum{font-weight:800}.status{font-size:11px;font-weight:800;margin-top:7px}.work .status{color:#13833b}.off .status{color:#d52d2d}.mini{font-size:11px;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}.two{display:grid;grid-template-columns:1.3fr .7fr;gap:18px}
+.listrow,.assignment{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid #edf0f2}.listrow:last-child,.assignment:last-child{border:0}.person{font-weight:700}
+.tag{padding:5px 9px;border-radius:20px;font-size:12px;font-weight:800}.search{width:100%;max-width:300px}form{display:grid;gap:12px;max-width:520px}label{font-size:13px;font-weight:700}
+input,select{padding:11px;border:1px solid #ccd5dc;border-radius:8px;background:#fff;font-size:14px}.toolbar{display:flex;gap:8px;align-items:center}.toolbar h2{margin:0 auto;font-size:18px}.empty{padding:25px;text-align:center;color:#7b858e}
+.row{gap:12px}.row select{flex:1}.legend{display:flex;gap:18px;margin-top:14px;font-size:13px}.legend span{display:flex;align-items:center;gap:6px}
+.notice{background:#eef5ff;border:1px solid #cfe0fa;padding:11px 13px;border-radius:8px;font-size:13px;margin-bottom:14px}
+@media(max-width:800px){.side{width:190px}.two{grid-template-columns:1fr}.grid{gap:4px}.day{min-height:80px;padding:6px}.main{padding:16px}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+<div class="brand">📋 Escala</div>
+<div class="nav">
+<button data-page="calendar" class="active">📅 Calendário</button>
+<button data-page="schedule">📝 Montar escala</button>
+<button data-page="people">👥 Pessoas</button>
+<button data-page="roles">🏷️ Tarefas</button>
+<button data-page="mine">📅 Escala do dia</button>
+</div>
+</aside>
+<main class="main" id="app"></main>
+</div>
+
+<script>
+const DEFAULT={
+people:["Alex Ribeiro","Caique","João Silva","Marcos Santos"],
+roles:[
+{name:"Pequenos Volumes",color:"#1769e0",label:"Azul"},
+{name:"Embalar cargas",color:"#69727b",label:"Cinza"},
+{name:"Conferência",color:"#d49b00",label:"Amarelo"},
+{name:"Expedição",color:"#24945a",label:"Verde"}],
+flightCatalog:["Lufthansa - LH500","ITA - AZ672","Copa - CM873","TAP - TP67","TAP - TP75","KLM - KL705","Iberia - IB4269","AirFrance - AF442","AirFrance - AF512","BA - BA249","United - UA129","American - AA905","Emirates - EK247","Latam Cargo - LT203","Atlas - 5Y45"],
+assignments:{
+"2026-09-24":[["Alex Ribeiro","Pequenos Volumes"],["Caique","Embalar cargas"],["João Silva","Conferência"],["Marcos Santos","Expedição"]],
+"2026-09-25":[["Alex Ribeiro","Conferência"],["Caique","Pequenos Volumes"],["João Silva","Expedição"],["Marcos Santos","Embalar cargas"]]
+}};
+let state=DEFAULT;
+async function loadState(){
+  const r=await fetch("/api/state");
+  state=await r.json();
+  if(!state.flights) state.flights={};
+  if(!state.flightCatalog) state.flightCatalog=DEFAULT.flightCatalog.slice();
+  render("calendar");
+}
+function save(){
+  return fetch("/api/state",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(state)})
+    .then(r=>{if(!r.ok)throw new Error("Falha ao salvar os dados");return r.json()});
+}
+let selected="2026-08-24", month=new Date(2026,7,1);
+
+/* Ciclo fixo: 24/08/2026 e 25/08/2026 = TRABALHO;
+  26/08/2026 e 27/08/2026 = FOLGA; depois repete 2x2. */
+function statusDate(key){
+ const base=new Date("2026-08-24T12:00:00");
+ const d=new Date(key+"T12:00:00");
+ const diff=Math.round((d-base)/86400000);
+ return ((diff%4+4)%4)<2 ? "work" : "off";
+}
+function statusLabel(key){return statusDate(key)==="work"?"Trabalho":"Folga"}
+function role(n){return state.roles.find(r=>r.name===n)||{color:"#8a949d",label:""}}
+function fmtKey(d){return d.toISOString().slice(0,10)}
+function fmt(d){return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric"})}
+
+function render(page="calendar"){
+ document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
+ const el=document.getElementById("app");
+ if(page==="calendar")el.innerHTML=calendar();
+ if(page==="schedule")el.innerHTML=schedule();
+ if(page==="people")el.innerHTML=people();
+ if(page==="roles")el.innerHTML=roles();
+ if(page==="mine")el.innerHTML=mine();
+ bind();
+}
+function calendar(){
+ let y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),last=new Date(y,m+1,0);
+ let start=(first.getDay()+6)%7,cells="";
+ for(let i=0;i<start;i++)cells+="<div></div>";
+ for(let d=1;d<=last.getDate();d++){
+  let date=new Date(y,m,d),k=fmtKey(date),a=state.assignments[k]||[],s=statusDate(k);
+  cells+=`<div class="day ${s} ${k===selected?"selected":""}" data-day="${k}">
+   <div class="daynum">${d}</div><div class="status">${statusLabel(k)}</div>
+   ${a.slice(0,2).map(x=>`<div class="mini"><span class="dot" style="background:${role(x[1]).color}"></span>${x[0]} · ${x[1]}</div>`).join("")}
+   ${a.length>2?`<div class="mini muted">+${a.length-2} pessoas</div>`:""}
+  </div>`;
+ }
+ return `<div class="top"><div><h1>Calendário da escala</h1><div class="muted">Escala fixa 2x2: 2 dias de folga e 2 dias de trabalho</div></div><button class="btn primary" data-go="schedule">+ Montar escala</button></div>
+ <div class="card"><div class="toolbar"><button class="btn light" data-month="-1">←</button><h2>${month.toLocaleDateString("pt-BR",{month:"long",year:"numeric"})}</h2><button class="btn light" data-month="1">→</button></div>
+ <div class="grid" style="margin-top:14px">${["SEG","TER","QUA","QUI","SEX","SÁB","DOM"].map(x=>`<div class="dow">${x}</div>`).join("")}${cells}</div>
+ <div class="legend"><span><i class="dot" style="background:#35b95a"></i> Trabalho</span><span><i class="dot" style="background:#ef4b4b"></i> Folga</span></div></div>
+ <div class="card">${dayDetail()}</div>`;
+}
+function dayDetail(){
+ let a=state.assignments[selected]||[], f=state.flights[selected]||[], s=statusDate(selected);
+ return `<h3>📅 Escala do dia — ${fmt(new Date(selected+"T12:00:00"))} · <span style="color:${s==="work"?"#13833b":"#d52d2d"}">${statusLabel(selected)}</span></h3>
+ ${s==="off"?`<div class="notice">Este dia é de folga conforme a escala 2x2.</div>`:""}
+ ${a.length?a.map(x=>`<div class="assignment"><span class="person">${x[0]}</span><span class="tag" style="background:${role(x[1]).color}18;color:${role(x[1]).color}">${role(x[1]).label?role(x[1]).label+" · ":""}${x[1]}</span></div>`).join(""):`<div class="empty">Nenhuma pessoa cadastrada neste dia.</div>`}
+ <hr style="border:0;border-top:1px solid #edf0f2;margin:18px 0">
+ <h3>✈️ Voos do dia</h3>
+ ${f.length?f.map(x=>`<div class="assignment"><span class="person">✈️ ${x[0]}</span><span class="tag" style="background:#eef5ff;color:#1769e0">${x[1]} volumes</span></div>`).join(""):`<div class="empty">Nenhum voo cadastrado neste dia.</div>`}`;
+}
+function schedule(){
+ let a=state.assignments[selected]||[], f=state.flights[selected]||[], s=statusDate(selected);
+ return `<div class="top"><div><h1>Montar escala</h1><div class="muted">Equipe e voos do dia</div></div><input id="datePick" type="date" value="${selected}"></div>
+ <div class="card"><div class="notice"><b>${fmt(new Date(selected+"T12:00:00"))}</b> — ${s==="work"?"🟢 Dia de trabalho":"🔴 Dia de folga"} pela escala 2x2.</div>
+ <h3>👥 Pessoas e tarefas</h3><div id="rows">${a.map(x=>row(x)).join("")}</div>
+ <button class="btn light" id="addRow">+ Adicionar pessoa</button><button class="btn primary" id="saveSchedule" style="margin-left:8px">Salvar escala</button>
+ </div>
+ <div class="card"><h3>✈️ Voos do dia</h3><div class="muted" style="margin-bottom:12px">Informe somente o nome do voo e a quantidade de volumes.</div>
+ <div id="flightRows">${f.map(x=>flightRow(x)).join("")}</div>
+ <button class="btn light" id="addFlight">+ Adicionar voo</button><button class="btn primary" id="saveFlights" style="margin-left:8px">Salvar voos</button>
+ </div>`;
+}
+function flightRow(x){
+ return `<div class="assignment flightRow" style="gap:12px">
+   <select class="flightName">${state.flightCatalog.map(f=>`<option ${f===x[0]?"selected":""}>${f}</option>`).join("")}</select>
+   <input class="flightVolumes" type="number" min="0" placeholder="Volumes" value="${x[1]}">
+   <button class="btn light removeFlight">Remover</button>
+ </div>`;
+}
+
+function row(x){return `<div class="assignment row"><select class="p">${state.people.map(p=>`<option ${p===x[0]?"selected":""}>${p}</option>`).join("")}</select><select class="r">${state.roles.map(r=>`<option ${r.name===x[1]?"selected":""}>${r.name}</option>`).join("")}</select><button class="btn light remove">Remover</button></div>`}
+function people(){
+ return `<div class="top"><div><h1>Pessoas</h1><div class="muted">Cadastre quem pode entrar na escala</div></div></div>
+ <div class="two"><div class="card">${state.people.map(p=>`<div class="listrow"><span class="person">${p}</span><button class="btn light delp" data-p="${p}">Excluir</button></div>`).join("")}</div>
+ <div class="card"><h3>Nova pessoa</h3><form id="personForm"><label>Nome</label><input id="personName" placeholder="Ex.: Ana Souza" required><button class="btn primary">Salvar pessoa</button></form></div></div>`;
+}
+function roles(){
+ return `<div class="top"><div><h1>Tarefas</h1><div class="muted">Cadastre as funções que poderão ser usadas na escala</div></div></div>
+ <div class="two"><div class="card">${state.roles.map(r=>`<div class="listrow"><span><span class="dot" style="background:${r.color}"></span><b>${r.name}</b> <span class="muted">(${r.label})</span></span><button class="btn light" data-role-del="${r.name}">Excluir</button></div>`).join("")}</div>
+ <div class="card"><h3>Nova tarefa</h3><form id="roleForm"><label>Nome da tarefa</label><input id="roleName" placeholder="Ex.: Separação" required><label>Cor</label><select id="roleColor"><option value="#1769e0" data-label="Azul">Azul</option><option value="#69727b" data-label="Cinza">Cinza</option><option value="#d49b00" data-label="Amarelo">Amarelo</option><option value="#24945a" data-label="Verde">Verde</option><option value="#d52d2d" data-label="Vermelho">Vermelho</option><option value="#8b5cf6" data-label="Roxo">Roxo</option></select><button class="btn primary">Salvar tarefa</button></form></div></div>`;
+}
+function mine(){
+ let s=statusDate(selected), a=state.assignments[selected]||[], f=state.flights[selected]||[];
+ return `<div class="top"><div><h1>Escala do dia</h1><div class="muted">Selecione qualquer dia para consultar um resumo da equipe</div></div><input id="daySummaryDate" type="date" value="${selected}"></div>
+ <div class="card">
+   <div class="notice"><b>${fmt(new Date(selected+"T12:00:00"))}</b> — <span style="color:${s==="work"?"#13833b":"#d52d2d"}">${s==="work"?"🟢 Dia de trabalho":"🔴 Dia de folga"}</span></div>
+   <h3>Resumo do dia</h3>
+   ${s==="off"
+     ? `<div class="empty">Este dia é de folga conforme a escala 2x2.<br><br><b>${a.length ? a.length+" pessoas estão cadastradas para este dia." : "Nenhuma escala de trabalho cadastrada."}</b></div>`
+     : a.length
+       ? a.map(x=>`<div class="assignment"><span class="person">${x[0]}</span><span class="tag" style="background:${role(x[1]).color}18;color:${role(x[1]).color}">${role(x[1]).label?role(x[1]).label+" · ":""}${x[1]}</span></div>`).join("")
+       : `<div class="empty">Dia de trabalho, mas nenhuma pessoa foi cadastrada ainda.</div>`}
+       <hr style="border:0;border-top:1px solid #edf0f2;margin:18px 0">
+       <h3>✈️ Voos do dia</h3>
+       ${f.length?f.map(x=>`<div class="assignment"><span class="person">✈️ ${x[0]}</span><span class="tag" style="background:#eef5ff;color:#1769e0">${x[1]} volumes</span></div>`).join(""):`<div class="empty">Nenhum voo cadastrado neste dia.</div>`}
+ </div>`;
+}
+function bind(){
+ document.querySelectorAll(".nav button").forEach(b=>b.onclick=()=>render(b.dataset.page));
+ document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>render("schedule"));
+ document.querySelectorAll("[data-day]").forEach(d=>d.onclick=()=>{selected=d.dataset.day;render("calendar")});
+ document.querySelectorAll("[data-month]").forEach(b=>b.onclick=()=>{month.setMonth(month.getMonth()+Number(b.dataset.month));render("calendar")});
+ let dp=document.getElementById("datePick");if(dp)dp.onchange=()=>{selected=dp.value;render("schedule")};
+ let add=document.getElementById("addRow");if(add)add.onclick=()=>document.getElementById("rows").insertAdjacentHTML("beforeend",row([state.people[0]||"",state.roles[0]?.name||""]));
+ let addFlight=document.getElementById("addFlight");if(addFlight)addFlight.onclick=()=>document.getElementById("flightRows").insertAdjacentHTML("beforeend",flightRow([state.flightCatalog[0]||"",""]));
+ document.querySelectorAll(".removeFlight").forEach(b=>b.onclick=()=>b.parentElement.remove());
+ let saveFlights=document.getElementById("saveFlights");if(saveFlights)saveFlights.onclick=async()=>{
+   const rows=[...document.querySelectorAll(".flightRow")];
+   state.flights[selected]=rows.map(r=>[
+     r.querySelector(".flightName").value.trim(),
+     r.querySelector(".flightVolumes").value.trim()
+   ]).filter(x=>x[0] && x[1] !== "");
+   save();
+   render("mine");
+ };
+ document.querySelectorAll(".remove").forEach(b=>b.onclick=()=>b.parentElement.remove());
+ let ss=document.getElementById("saveSchedule");if(ss)ss.onclick=async()=>{let arr=[...document.querySelectorAll(".row")].map(r=>[r.querySelector(".p").value,r.querySelector(".r").value]);state.assignments[selected]=arr;await save();render("calendar")};
+ let pf=document.getElementById("personForm");if(pf)pf.onsubmit=async e=>{e.preventDefault();let n=document.getElementById("personName").value.trim();if(n&&!state.people.includes(n)){state.people.push(n);await save();render("people")}};
+ document.querySelectorAll(".delp").forEach(b=>b.onclick=async()=>{state.people=state.people.filter(x=>x!==b.dataset.p);Object.keys(state.assignments).forEach(k=>state.assignments[k]=state.assignments[k].filter(x=>x[0]!==b.dataset.p));await save();render("people")});
+ let rf=document.getElementById("roleForm");if(rf)rf.onsubmit=async e=>{e.preventDefault();let n=document.getElementById("roleName").value.trim(),sel=document.getElementById("roleColor"),c=sel.value,l=sel.options[sel.selectedIndex].dataset.label;if(n&&!state.roles.some(x=>x.name===n)){state.roles.push({name:n,label:l,color:c});await save();render("roles")}};
+ document.querySelectorAll("[data-role-del]").forEach(b=>b.onclick=async()=>{state.roles=state.roles.filter(x=>x.name!==b.dataset.roleDel);await save();render("roles")});
+ document.querySelectorAll(".delflightcatalog").forEach(b=>b.onclick=async()=>{state.flightCatalog.splice(Number(b.dataset.fi),1);await save();render("roles")});
+ let fcf=document.getElementById("flightCatalogForm");if(fcf)fcf.onsubmit=async e=>{e.preventDefault();let n=document.getElementById("flightCatalogName").value.trim();if(n&&!state.flightCatalog.includes(n)){state.flightCatalog.push(n);await save();render("roles")}};
+
+ let mp=document.getElementById("daySummaryDate");if(mp)mp.onchange=()=>{selected=mp.value;render("mine")};
+}
+loadState();
+</script>
+</body>
+</html>
