@@ -3,7 +3,7 @@ services:
     name: escala-de-trabalho
     runtime: python
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn server:app
+    startCommand: gunicorn server:app --bind 0.0.0.0:$PORT
     plan: starter
     disk:
       name: escala-dados
@@ -12,3 +12,5 @@ services:
     envVars:
       - key: ESCALA_DB
         value: /var/data/banco_escala_trabalho.xlsx
+      - key: HOST
+        value: 0.0.0.0
